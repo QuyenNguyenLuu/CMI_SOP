@@ -152,6 +152,15 @@
     .info-grid{grid-template-columns:120px 1fr}
   }
   .menu-toggle{display:none}
+  .nav-grp{display:flex;align-items:center;gap:7px;width:100%;text-align:left;background:none;color:var(--side-sec);padding:9px 20px 5px;font-size:11.5px;font-weight:700;letter-spacing:.4px}
+  .nav-grp:hover{color:#fff}
+  .nav-grp .car{display:inline-block;width:10px;transition:transform .15s}
+  .nav-grp.closed .car{transform:rotate(-90deg)}
+  .nav-grp .gc{margin-left:auto;font-size:10.5px;color:var(--side-muted);font-weight:600}
+  .nav-leaves.closed{display:none}
+  .nav-leaf{display:block;padding:6px 16px 6px 37px;font-size:12.8px;color:var(--side-ink);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid transparent;opacity:.85}
+  .nav-leaf:hover{background:rgba(255,255,255,.05);opacity:1}
+  .nav-leaf.on{background:var(--side-2);border-left-color:#7fb8a8;color:#fff;opacity:1;font-weight:600}
   .lgrp{background:#fff;border:1px solid var(--line);border-radius:6px;margin-bottom:14px;overflow:hidden}
   .lgrp-h{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#faf8f2;padding:12px 18px;border-bottom:1px solid var(--line);font-size:14px;font-weight:700;color:var(--ink-strong)}
   .lgrp.closed .lgrp-h{border-bottom:0}
@@ -190,6 +199,7 @@
    text nodes, placeholders, titles, toasts and dialogs to Vietnamese.
    Procedure content is never translated (marked translate="no").           */
 const I18N_VI={
+"Link:":"Đường dẫn:","Procedures":"Quy trình","🔗 Copy link":"🔗 Sao chép link","Link copied":"Đã sao chép link","Copy link":"Sao chép link","Procedure not found or not visible to you":"Không tìm thấy quy trình hoặc bạn không có quyền xem",
 "Parent section":"Mục cha","Parent sections":"Mục cha","All parent sections":"Tất cả mục cha","Unassigned":"Chưa phân mục","Groups shown in the Procedure Library list. Renaming a section also updates every procedure in it.":"Các nhóm hiển thị trong danh sách Thư viện quy trình. Đổi tên mục cha sẽ cập nhật luôn các quy trình thuộc mục đó.",
 "(Untitled)":"(Chưa có tiêu đề)","(you)":"(bạn)","(no note)":"(không có ghi chú)",
 "Accent colour":"Màu chủ đạo","Actions":"Thao tác","Add User":"Thêm người dùng","Administrator":"Quản trị viên",
@@ -440,7 +450,7 @@ function imgSrc(v){return v||'';}
 function modalOpen(){return $('overlay').classList.contains('show');}
 
 /* ---- settings managed in studio.html (System Settings) ---- */
-const DEFAULT_PARENTS=['Inventory','Purchasing','Shop Floor Control','Quality System','Estimating / BOM'];
+const DEFAULT_PARENTS=['Inventory','Purchasing','Shop Floor Control','Quality System','Estimating / BOM','System Support'];
 const STATUS_LABEL={draft:'Draft',review:'In Review',approved:'Approved',obsolete:'Obsolete'};
 function SET(){return DB.settings||{};}
 function getParents(){const p=SET().parents;return Array.isArray(p)?p:DEFAULT_PARENTS;}
@@ -576,7 +586,7 @@ async function saveAll(){
   startRealtime();
   applyTheme();
   const sid=ssGet('sop_uid'),su=sid&&DB.users.find(x=>x.id===sid);
-  if(su){CURRENT=su;renderApp();}else renderGate();
+  if(su){CURRENT=su;routeFromHash();renderApp();}else renderGate();
 })();
 
 async function ensureSeed(){
@@ -685,9 +695,9 @@ async function doLogin(){
   const f=DB.users.find(x=>x.username.toLowerCase()===u);
   if(!f){toast('Account not found');return;}
   if(f.pw!==await hashPw(p)){toast('Incorrect password');return;}
-  CURRENT=f; ssSet('sop_uid',f.id); TAB='library'; activeId=null; mode='view'; renderApp();
+  CURRENT=f; ssSet('sop_uid',f.id); TAB='library'; activeId=null; mode='view'; routeFromHash(); renderApp();
 }
-function logout(){CURRENT=null;ssDel('sop_uid');gateMode='login';renderGate();}
+function logout(){CURRENT=null;ssDel('sop_uid');gateMode='login';activeId=null;setHash('');renderGate();}
 
 /* ================= SHELL ================= */
 function renderApp(){
@@ -701,6 +711,8 @@ function renderApp(){
     <nav>
       <div class="nav-sec">Menu</div>
       ${tabs.map(t=>`<button class="nav-btn ${TAB===t.id?'on':''}" onclick="go('${t.id}')"><span>${t.ic}</span><span>${t.label}</span><span class="nav-count">${t.count}</span></button>`).join('')}
+      <div class="nav-sec">Procedures</div>
+      <div id="navTree">${navTreeHtml()}</div>
       ${isGuest()?'':`<div class="nav-sec">Customise</div>`}
       ${isGuest()?'':`<a class="nav-btn" href="studio.html"><span>✎</span><span>${can('create')||can('editOwn')||can('editAll')?'Studio · Editor':'My Profile'}</span></a>`}
       ${isAdmin()?`<a class="nav-btn" href="studio.html#settings"><span>⚙</span><span>System Settings</span></a>`:''}
@@ -718,8 +730,9 @@ function renderApp(){
     <div class="wrap" id="wrap"></div>
   </main>`;
   if(TAB==='users')renderUsers(); else renderLibrary();
+  scrollActiveLeaf();
 }
-function go(t){TAB=t;activeId=null;mode='view';draft=null;renderApp();}
+function go(t){TAB=t;activeId=null;mode='view';draft=null;setHash('');renderApp();}
 
 /* ================= LIBRARY ================= */
 function filteredSops(){
@@ -776,6 +789,59 @@ function listRowHtml(d,i){
     <div class="lm">${statusOf(d)!=='approved'?statusBadge(d):''}${d.version?`<span>v${esc(d.version)}</span>`:''}<span>${d.updatedAt?fmtDate(d.updatedAt):''}</span></div>
   </div>`;
 }
+/* ---- sidebar tree: parent section -> procedures, each with its own link (#/sop/<id>) ---- */
+let _navClosed=(()=>{try{return JSON.parse(localStorage.getItem('sop_nav_closed')||'{}');}catch(e){return {};}})();
+function sopGroups(list){
+  const groups=new Map();getParents().forEach(p=>groups.set(p,[]));
+  list.forEach(d=>{const k=(d.parent||'').trim();if(!groups.has(k))groups.set(k,[]);groups.get(k).push(d);});
+  if(groups.has('')){const u=groups.get('');groups.delete('');groups.set('',u);}
+  const byTitle=(a,b)=>String(a.title||'').localeCompare(String(b.title||''),'vi');
+  return [...groups.entries()].filter(([k,v])=>v.length).map(([k,v])=>[k,v.sort(byTitle)]);
+}
+function navTreeHtml(){
+  return sopGroups(visibleSops()).map(([k,v])=>{
+    const key=k||'_none',open=v.some(d=>d.id===activeId),closed=!open&&_navClosed[key];
+    return `<button class="nav-grp ${closed?'closed':''}" onclick="toggleNavGroup(this,'${esc(key)}')"><span class="car">▾</span>${k?`<span translate="no">${esc(k)}</span>`:'<span>Unassigned</span>'}<span class="gc">${v.length}</span></button>
+      <div class="nav-leaves ${closed?'closed':''}">${v.map(d=>`<a class="nav-leaf ${d.id===activeId&&TAB==='library'?'on':''}" href="${sopPath(d)}" title="${esc(d.title)}" translate="no" onclick="return navOpen('${d.id}')">${esc(d.title||'(Untitled)')}</a>`).join('')}</div>`;}).join('');
+}
+function refreshTree(){const t=$('navTree');if(t)t.innerHTML=navTreeHtml();scrollActiveLeaf();}
+function scrollActiveLeaf(){setTimeout(()=>{const a=document.querySelector('.nav-leaf.on');if(a)a.scrollIntoView({block:'nearest'});},0);}
+function toggleNavGroup(btn,k){
+  btn.classList.toggle('closed');btn.nextElementSibling.classList.toggle('closed');
+  _navClosed[k]=btn.classList.contains('closed');try{localStorage.setItem('sop_nav_closed',JSON.stringify(_navClosed));}catch(e){}
+}
+function navOpen(id){
+  if(mode==='edit'&&!confirm('Discard unsaved changes?'))return false;
+  draft=null;mode='view';
+  if(TAB!=='library'){TAB='library';activeId=id;renderApp();setHash(id);}else openSop(id);
+  $('aside')?.classList.remove('open');window.scrollTo(0,0);return false;
+}
+/* readable path per procedure: #/<parent-slug>/<title-slug> (old #/sop/<id> still works) */
+function slugify(t){
+  return String(t||'').replace(/[đĐ]/g,'d').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'untitled';
+}
+function sopPath(d){return '#/'+slugify(d.parent||'chua-phan-muc')+'/'+slugify(d.title);}
+function sopUrl(d){return location.href.split('#')[0]+sopPath(d);}
+function setHash(id){
+  const d=id&&findSop(id),h=d?sopPath(d):'';
+  if(location.hash!==h){try{history.replaceState(null,'',location.pathname+location.search+h);}catch(e){location.hash=h;}}
+}
+function routeFromHash(){
+  if(!CURRENT)return false;
+  const h=decodeURIComponent(location.hash);let d=null;
+  const old=h.match(/^#\/sop\/([^/?#]+)/);
+  if(old)d=visibleSops().find(x=>x.id===old[1]);
+  else{const m=h.match(/^#\/([^/?#]+)\/([^/?#]+)/);if(!m)return false;
+    const list=visibleSops();
+    d=list.find(x=>slugify(x.parent||'chua-phan-muc')===m[1]&&slugify(x.title)===m[2])||list.find(x=>slugify(x.title)===m[2]);}if(!d){toast('Procedure not found or not visible to you');return false;}
+  TAB='library';activeId=d.id;mode='view';draft=null;return true;
+}
+window.addEventListener('hashchange',()=>{if(CURRENT&&mode!=='edit'&&routeFromHash())renderApp();});
+function copySopLink(id){
+  const d=findSop(id);if(!d)return;const url=sopUrl(d);
+  (navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(()=>toast('Link copied')).catch(()=>prompt('Copy link',url));
+}
 function toggleGroup(btn,k){
   const g=btn.parentElement;g.classList.toggle('closed');_closed[k]=g.classList.contains('closed');
   try{localStorage.setItem('sop_closed_groups',JSON.stringify(_closed));}catch(e){}
@@ -789,8 +855,8 @@ function cardHtml(d){
   </div>`;
 }
 function setCat(c){activeCat=c;renderLibrary();}
-function openSop(id){activeId=id;mode='view';renderLibrary();}
-function backToList(){activeId=null;mode='view';draft=null;renderLibrary();}
+function openSop(id){activeId=id;mode='view';renderLibrary();setHash(id);refreshTree();}
+function backToList(){activeId=null;mode='view';draft=null;renderLibrary();setHash('');refreshTree();}
 
 function renderViewer(){
   const d=findSop(activeId);
@@ -814,8 +880,9 @@ function renderViewer(){
           ${d.ownerName?`<span>By</span><span translate="no" style="margin-left:-4px">${esc(d.ownerName)}</span>`:''}
           ${d.updatedAt?`<span>Updated ${fmtDate(d.updatedAt)}</span>`:''}
         </div>
+        <div style="margin-top:8px;font-size:12.5px;color:var(--muted);word-break:break-all"><span>Link:</span> <a href="${sopPath(d)}" translate="no" onclick="copySopLink('${d.id}');return false;" title="Copy link">${esc(sopUrl(d))}</a></div>
       </div>
-      ${(canEditSop(d)||can('delete'))?`<div style="display:flex;gap:8px">${canEditSop(d)?`<button class="btn-sm" onclick="editSop()">✎ Edit</button>`:''}${can('delete')?`<button class="btn-sm danger" onclick="delSop('${d.id}')">🗑 Delete</button>`:''}</div>`:''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn-sm" onclick="copySopLink('${d.id}')">🔗 Copy link</button>${canEditSop(d)?`<button class="btn-sm" onclick="editSop()">✎ Edit</button>`:''}${can('delete')?`<button class="btn-sm danger" onclick="delSop('${d.id}')">🗑 Delete</button>`:''}</div>
     </div>
     ${d.summary?`<div class="prose" translate="no"><p>${nl2br(d.summary)}</p></div>`:''}
     ${info.length?`<div class="info-grid" translate="no">${info.map(r=>`<div class="k">${esc(r.k)}</div><div class="v">${nl2br(r.v)}</div>`).join('')}</div>`:''}
@@ -1020,7 +1087,7 @@ async function doChangePw(){
   closeModal(); await saveAll(); toast('Password changed');
 }
 
-window.toggleGroup=toggleGroup;window.doLogin=doLogin;window.logout=logout;window.go=go;window.setCat=setCat;window.openSop=openSop;
+window.toggleGroup=toggleGroup;window.toggleNavGroup=toggleNavGroup;window.navOpen=navOpen;window.copySopLink=copySopLink;window.doLogin=doLogin;window.logout=logout;window.go=go;window.setCat=setCat;window.openSop=openSop;
 window.backToList=backToList;window.newSop=newSop;window.editSop=editSop;window.cancelEdit=cancelEdit;
 window.delSop=delSop;window.saveDraft=saveDraft;window.addInfo=addInfo;window.rmInfo=rmInfo;
 window.addStep=addStep;window.rmStep=rmStep;window.userModal=userModal;window.saveUser=saveUser;

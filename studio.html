@@ -220,7 +220,7 @@
    text nodes, placeholders, titles, toasts and dialogs to Vietnamese.
    Procedure content is never translated (marked translate="no").           */
 const I18N_VI={
-"Parent section":"Mục cha","Parent sections":"Mục cha","All parent sections":"Tất cả mục cha","Unassigned":"Chưa phân mục","Groups shown in the Procedure Library list. Renaming a section also updates every procedure in it.":"Các nhóm hiển thị trong danh sách Thư viện quy trình. Đổi tên mục cha sẽ cập nhật luôn các quy trình thuộc mục đó.",
+"Open in Library":"Mở trong Thư viện","Link copied":"Đã sao chép link","Copy link":"Sao chép link","Parent section":"Mục cha","Parent sections":"Mục cha","All parent sections":"Tất cả mục cha","Unassigned":"Chưa phân mục","Groups shown in the Procedure Library list. Renaming a section also updates every procedure in it.":"Các nhóm hiển thị trong danh sách Thư viện quy trình. Đổi tên mục cha sẽ cập nhật luôn các quy trình thuộc mục đó.",
 "(Untitled)":"(Chưa có tiêu đề)","(you)":"(bạn)","(no note)":"(không có ghi chú)",
 "Accent colour":"Màu chủ đạo","Actions":"Thao tác","Add User":"Thêm người dùng","Administrator":"Quản trị viên",
 "Administrator (all permissions)":"Quản trị viên (toàn quyền)","Editor":"Biên tập viên","Viewer":"Người xem",
@@ -457,7 +457,7 @@ function setLang(l){
 const DEFAULT_SETTINGS={
   siteName:'SOP Library', siteSub:'Internal Procedures', logo:'📚', accent:'#2f5d54',
   categories:["Standard Operating Procedure (SOP)","User Guide","Policy","Form / Template","Other"],
-  parents:['Inventory','Purchasing','Shop Floor Control','Quality System','Estimating / BOM'],
+  parents:['Inventory','Purchasing','Shop Floor Control','Quality System','Estimating / BOM','System Support'],
   departments:[], infoTemplate:['Purpose','Scope'], reviewMonths:12, hideDrafts:true
 };
 const STATUSES=[{k:'draft',label:'Draft'},{k:'review',label:'In Review'},{k:'approved',label:'Approved'},{k:'obsolete',label:'Obsolete'}];
@@ -489,6 +489,10 @@ function ssSet(k,v){try{sessionStorage.setItem(k,v);}catch(e){}}
 function ssDel(k){try{sessionStorage.removeItem(k);}catch(e){}}
 function modalOpen(){return $('overlay').classList.contains('show');}
 function S(){return Object.assign({},DEFAULT_SETTINGS,DB.settings||{});}
+function slugify(t){return String(t||'').replace(/[đĐ]/g,'d').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'untitled';}
+function sopPath(d){return '#/'+slugify(d.parent||'chua-phan-muc')+'/'+slugify(d.title);}
+function copyLink(id){const d=DB.sops.find(x=>x.id===id);if(!d)return;const url=location.href.split('#')[0].replace(/studio\.html.*$/,'')+'index.html'+sopPath(d);
+  (navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(()=>toast('Link copied')).catch(()=>prompt('Copy link',url));}
 function parents(){const p=(DB.settings||{}).parents;return Array.isArray(p)?p:DEFAULT_SETTINGS.parents;}
 function cats(){const c=S().categories;return (c&&c.length)?c:DEFAULT_SETTINGS.categories;}
 function statusOf(d){return d.status||'approved';}
@@ -698,7 +702,7 @@ function renderSopList(){
         <td style="font-variant-numeric:tabular-nums">${esc(d.version||'')}</td>
         <td style="font-size:13px" class="${isOverdue(d)?'due':''}">${d.reviewDate?fmtISO(d.reviewDate)+(isOverdue(d)?' ⚠':''):'—'}</td>
         <td style="font-size:13px">${fmtDate(d.updatedAt)}</td>
-        <td style="text-align:right;white-space:nowrap">${canEditSop(d)?`<button class="btn-sm" onclick="editSop('${d.id}')">✎ Edit</button>`:`<a class="btn-sm" style="text-decoration:none" href="index.html">View</a>`}</td>
+        <td style="text-align:right;white-space:nowrap"><a class="btn-sm" style="text-decoration:none" title="Open in Library" href="index.html${sopPath(d)}" target="_blank">🔗</a> <button class="btn-sm" title="Copy link" onclick="copyLink('${d.id}')">⧉</button> ${canEditSop(d)?`<button class="btn-sm" onclick="editSop('${d.id}')">✎ Edit</button>`:`<a class="btn-sm" style="text-decoration:none" href="index.html">View</a>`}</td>
       </tr>`).join('')}</tbody></table></div>`
     :`<div class="empty"><div class="ico">📭</div><p>No procedures match.</p></div>`}
   `;
@@ -1199,7 +1203,7 @@ function openModal(title,body,foot){
 }
 function closeModal(){$('overlay').classList.remove('show');$('overlay').innerHTML='';}
 
-Object.assign(window,{importPick,runImport,closeModal,$,doLogin,logout,go,newSop,editSop,cancelEdit,saveDraft,delSop,togglePreview,restoreLocal,discardLocal,bump,autoReview,
+Object.assign(window,{copyLink,importPick,runImport,closeModal,$,doLogin,logout,go,newSop,editSop,cancelEdit,saveDraft,delSop,togglePreview,restoreLocal,discardLocal,bump,autoReview,
   addInfo,applyTemplate,infoAct,addStep,stepAct,loadHistory,uploadAvatar,clearAvatar,saveProfile,doChangePw,
   saveSettings,uploadLogo,leAct,exportJson,renderApp});
 </script>
