@@ -52,6 +52,9 @@
   .side-foot{padding:14px 18px;border-top:1px solid var(--side-line)}
 
   main{margin-left:248px}
+  main.noside{margin-left:0}
+  main.noside .menu-toggle{display:none!important}
+  @media(max-width:760px){main.noside .brand-mini{display:none!important}main.noside .uchip>span{display:none}main.noside .topbar{padding:0 14px}}
   .topbar{height:60px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 28px;position:sticky;top:0;z-index:15}
   .topbar .crumb{font-family:var(--serif);font-size:16px;color:var(--ink-strong)}
   .topbar .uchip{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--ink)}
@@ -199,7 +202,7 @@
    text nodes, placeholders, titles, toasts and dialogs to Vietnamese.
    Procedure content is never translated (marked translate="no").           */
 const I18N_VI={
-"Link:":"Đường dẫn:","Procedures":"Quy trình","🔗 Copy link":"🔗 Sao chép link","Link copied":"Đã sao chép link","Copy link":"Sao chép link","Procedure not found or not visible to you":"Không tìm thấy quy trình hoặc bạn không có quyền xem",
+"Please open a procedure using the detail link you were given.":"Vui lòng mở quy trình bằng link chi tiết được gửi cho bạn.","Link:":"Đường dẫn:","Procedures":"Quy trình","🔗 Copy link":"🔗 Sao chép link","Link copied":"Đã sao chép link","Copy link":"Sao chép link","Procedure not found or not visible to you":"Không tìm thấy quy trình hoặc bạn không có quyền xem",
 "Parent section":"Mục cha","Parent sections":"Mục cha","All parent sections":"Tất cả mục cha","Unassigned":"Chưa phân mục","Groups shown in the Procedure Library list. Renaming a section also updates every procedure in it.":"Các nhóm hiển thị trong danh sách Thư viện quy trình. Đổi tên mục cha sẽ cập nhật luôn các quy trình thuộc mục đó.",
 "(Untitled)":"(Chưa có tiêu đề)","(you)":"(bạn)","(no note)":"(không có ghi chú)",
 "Accent colour":"Màu chủ đạo","Actions":"Thao tác","Add User":"Thêm người dùng","Administrator":"Quản trị viên",
@@ -704,8 +707,9 @@ function renderApp(){
   if(!CURRENT){renderGate();return;}
   const tabs=[{id:'library',ic:'📄',label:'Procedure Library',count:visibleSops().length}];
   if(isAdmin())tabs.push({id:'users',ic:'👤',label:'Users',count:DB.users.length});
+  const G=isGuest();   // shared viewer account: no menu, only procedures opened by their detail link
   $('root').innerHTML=`
-  <aside id="aside">
+  ${G?'':`<aside id="aside">
     <div class="brand"><div class="mk">${logoHtml()}</div><div><div class="bn">${esc(siteName())}</div><div class="bs">${esc(SET().siteSub||'Internal Procedures')}</div></div></div>
     <div class="profile"><div class="avatar">${avatarHtml(CURRENT)}</div><div><div class="pn">${esc(CURRENT.name)}</div><div class="pw">${esc([CURRENT.position,CURRENT.dept].filter(Boolean).join(' · ')||roleLabel(CURRENT))}</div></div></div>
     <nav>
@@ -718,21 +722,21 @@ function renderApp(){
       ${isAdmin()?`<a class="nav-btn" href="studio.html#settings"><span>⚙</span><span>System Settings</span></a>`:''}
     </nav>
     ${isGuest()?'':`<div class="side-foot"><button class="btn-sm" style="width:100%;color:var(--side-ink);border-color:var(--side-line)" onclick="changePw()">🔑 Change Password</button></div>`}
-  </aside>
-  <main>
+  </aside>`}
+  <main class="${G?'noside':''}">
     <div class="topbar">
       <div style="display:flex;align-items:center;gap:14px">
         <button class="menu-toggle btn-sm" onclick="document.getElementById('aside').classList.toggle('open')">☰</button>
         <div class="crumb" id="crumb">${TAB_TITLE[TAB]}</div>
       </div>
-      <div class="uchip"><div class="av">${avatarHtml(CURRENT)}</div><span>${esc(CURRENT.name)}</span><button class="logout" onclick="logout()">Sign Out</button></div>
+      <div class="uchip">${G?`<span class="brand-mini" style="display:flex;align-items:center;gap:8px;margin-right:6px;font-family:var(--serif);font-weight:600;color:var(--ink-strong)"><span class="mk" style="width:28px;height:28px;border-radius:6px;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:15px;overflow:hidden">${logoHtml()}</span>${esc(siteName())}</span>`:''}<div class="av">${avatarHtml(CURRENT)}</div><span>${esc(CURRENT.name)}</span><button class="logout" onclick="logout()">Sign Out</button></div>
     </div>
     <div class="wrap" id="wrap"></div>
   </main>`;
   if(TAB==='users')renderUsers(); else renderLibrary();
   scrollActiveLeaf();
 }
-function go(t){TAB=t;activeId=null;mode='view';draft=null;setHash('');renderApp();}
+function go(t){if(isGuest())t='library';TAB=t;activeId=null;mode='view';draft=null;setHash('');renderApp();}
 
 /* ================= LIBRARY ================= */
 function filteredSops(){
@@ -746,6 +750,11 @@ function filteredSops(){
 function renderLibrary(){
   if(mode==='edit'){renderEditor();return;}
   if(activeId){renderViewer();return;}
+  if(isGuest()){
+    $('crumb').textContent=siteName();
+    $('wrap').innerHTML=`<div class="empty"><div class="ico">🔗</div><p>Please open a procedure using the detail link you were given.</p></div>`;
+    return;
+  }
   const cats=[...new Set(visibleSops().map(d=>d.category).filter(Boolean))];
   const items=filteredSops();
   $('crumb').textContent=TAB_TITLE.library;
@@ -865,7 +874,7 @@ function renderViewer(){
   const info=(d.info||[]).filter(r=>r.k||r.v);
   const steps=d.steps||[];
   $('wrap').innerHTML=`
-    <div style="margin-bottom:18px"><button class="btn-sm" onclick="backToList()">← Back</button></div>
+    ${isGuest()?'':`<div style="margin-bottom:18px"><button class="btn-sm" onclick="backToList()">← Back</button></div>`}
     <div class="pagehead" style="align-items:flex-start">
       <div style="flex:1">
         <h1 class="doc-title" translate="no">${esc(d.title)}</h1>
